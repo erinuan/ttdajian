@@ -235,6 +235,39 @@ function buildPrompt(config, groupCount, adsPerGroup, totalNeeded) {
   return lines.join("\n");
 }
 
+function showPromptPanel(promptText, unusedInfo) {
+  let panel = document.getElementById("promptPanel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "promptPanel";
+    panel.style.cssText = "background:#fff;border:1px solid #E4E7EC;border-radius:12px;padding:24px;margin-bottom:16px;display:none";
+    document.querySelector(".submit-area").before(panel);
+  }
+  let html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">';
+  html += '<h3 style="font-size:16px;font-weight:600">📋 搭建指令</h3>';
+  html += '<div style="display:flex;gap:8px">';
+  html += '<button class="btn btn-primary" onclick="copyPrompt()" style="font-size:12px;padding:8px 16px">📋 复制</button>';
+  html += '<button class="btn btn-secondary" onclick="document.getElementById(\'promptPanel\').style.display=\'none\'" style="font-size:12px;padding:8px 16px">关闭</button>';
+  html += '</div></div>';
+  html += '<pre id="promptContent" style="background:#F9FAFB;border:1px solid #E4E7EC;border-radius:8px;padding:16px;font-size:12px;line-height:1.8;overflow:auto;max-height:400px;white-space:pre-wrap;font-family:monospace">' + escapeHtml(promptText) + '</pre>';
+  if (unusedInfo) {
+    html += '<div style="margin-top:12px;padding:10px 14px;background:#FFF3CD;border:1px solid #FFECB5;border-radius:8px;font-size:12px">⚠️ ' + escapeHtml(unusedInfo) + '</div>';
+  }
+  html += '<div style="margin-top:12px;font-size:12px;color:#667085">将此指令<span style="color:#FF5C35;font-weight:600">复制后粘贴</span>给 Claude 即可执行搭建</div>';
+  panel.innerHTML = html;
+  panel.style.display = "block";
+  panel.scrollIntoView({ behavior: "smooth", block: "center" });
+  window._promptText = promptText;
+}
+
+function copyPrompt() {
+  navigator.clipboard.writeText(window._promptText || "").then(() => showToast("✅ 已复制！请粘贴给 Claude"));
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
 function submitForm(event) {
   event.preventDefault();
   if (!document.getElementById("buildForm").checkValidity()) { document.getElementById("buildForm").reportValidity(); return; }
@@ -245,18 +278,13 @@ function submitForm(event) {
   if (!gc || !apg || gc <= 0 || apg <= 0) { showToast("结构比例数字无效", true); return; }
   const total = gc * apg;
   if (!config.imageIds.length) { showToast("请至少输入 1 个素材 ID", true); return; }
+  let unusedMsg = "";
   if (config.imageIds.length < total) {
     const remain = config.imageIds.length - apg * (gc - 1);
-    if (!confirm(`素材数量 (${config.imageIds.length}) 少于所需 (${total})。\n前 ${gc-1} 组各 ${apg} 个，最后一组 ${remain} 个。\n确认继续？`)) return;
+    unusedMsg = `素材数量(${config.imageIds.length})少于所需(${total})。前 ${gc-1} 组各 ${apg} 个，最后一组 ${remain} 个。`;
   }
   const prompt = buildPrompt(config, gc, apg, total);
-  navigator.clipboard.writeText(prompt).then(() => showToast("✅ 搭建指令已复制到剪贴板！请粘贴给 Claude 执行")).catch(() => {
-    const ov = document.createElement("div"); ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:300;display:flex;align-items:center;justify-content:center";
-    const box = document.createElement("div"); box.style.cssText = "background:#fff;border-radius:12px;padding:24px;max-width:700px;width:90%;max-height:80vh;overflow:auto";
-    box.innerHTML = `<h3 style="margin-bottom:12px">📋 搭建指令</h3><textarea readonly style="width:100%;height:300px;font-family:monospace;font-size:12px;border:1px solid #ddd;border-radius:8px;padding:12px;resize:vertical">${prompt.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea><div style="margin-top:12px;text-align:right"><button onclick="navigator.clipboard.writeText(this.parentElement.previousElementSibling.value);this.textContent='✅ 已复制'" style="background:#FF5C35;color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:14px">📋 复制</button></div>`;
-    ov.appendChild(box); document.body.appendChild(ov);
-    ov.addEventListener("click", e => { if (e.target === ov) ov.remove(); });
-  });
+  showPromptPanel(prompt, unusedMsg);
 }
 
 function exportConfig() {
